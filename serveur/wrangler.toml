@@ -1,0 +1,13 @@
+name = "home-stay-reservation"
+main = "worker.js"
+compatibility_date = "2026-10-01"
+workers_dev = true
+preview_urls = false
+
+# Secrets saisis dans Cloudflare, jamais ici :
+# SMOOBU_API_KEY, SMOOBU_API_SECRET, STRIPE_SECRET, STRIPE_PUBLIC, STRIPE_WEBHOOK
+[vars]
+# Page de retour apres paiement. Pendant l'essai : essai.html. Ensuite : l'adresse du site.
+SITE = "https://mohamedelech-beep.github.io/home-stay-mulhouse/essai.html"
+ORIGINES = "https://mohamedelech-beep.github.io"
+CANAL = "70"
