@@ -1,0 +1,9 @@
+name = "home-stay-reservation"
+main = "worker.js"
+compatibility_date = "2026-10-01"
+
+[vars]
+STRIPE_PUBLIC = "pk_test_A_REMPLACER"
+SITE = "https://mohamedelech-beep.github.io/home-stay-mulhouse/"
+ORIGINES = "https://mohamedelech-beep.github.io"
+CANAL = "70"
