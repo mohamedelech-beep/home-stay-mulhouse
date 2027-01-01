@@ -98,9 +98,9 @@ async function signatureValide(env, brut, entete) {
 async function reserver(env, d) {
   const txt = (v, max) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
   const id = String(d.id), a = Object.hasOwn(LOGEMENTS, id) && LOGEMENTS[id], x = String(d.x), y = String(d.y), p = Number(d.p);
-  const c = { prenom: txt(d.prenom, 60), nom: txt(d.nom, 60), email: txt(d.email, 120), tel: txt(d.tel, 30), message: txt(d.message, 400) };
+  const c = { prenom: txt(d.prenom, 60), nom: txt(d.nom, 60), email: txt(d.email, 120), tel: txt(d.tel, 30), message: txt(d.message, 400), heure: txt(d.heure, 5) };
   if (!a || !vraieDate(x) || !vraieDate(y) || y <= x || x < aujourdhui() || !Number.isInteger(p) || p < 1 || p > a.pax || nuits(x, y).length > 90) throw new Refus('demande');
-  if (!c.prenom || !c.nom || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c.email) || c.tel.replace(/\D/g, '').length < 8) throw new Refus('coordonnees');
+  if (!c.prenom || !c.nom || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c.email) || c.tel.replace(/\D/g, '').length < 8 || !/^(1[6-9]|2[0-3]):00$/.test(c.heure)) throw new Refus('coordonnees');
   const v = await devis(env, id, x, y, p);
   if (v.total !== Number(d.vu)) throw new Refus('prix', { total: v.total });
   const langue = LANGUES.includes(d.langue) ? d.langue : 'en';
@@ -133,7 +133,7 @@ async function creer(env, pi) {
   if (deja) return deja;
   const r = await smoobu(env, 'POST', '/api/reservations', [], {
     arrivalDate: m.x, departureDate: m.y, apartmentId: Number(m.id), channelId: Number(env.CANAL || 70),
-    firstName: m.prenom, lastName: m.nom, email: m.email, phone: m.tel, adults: Number(m.p), children: 0,
+    firstName: m.prenom, lastName: m.nom, email: m.email, phone: m.tel, adults: Number(m.p), children: 0, arrivalTime: m.heure,
     price: m.total / 100, priceStatus: 1, language: m.langue,
     notice: `${m.message ? m.message + ' | ' : ''}Réservé sur le site. Dont taxe de séjour ${(m.taxe / 100).toFixed(2)} €. Paiement Stripe ${pi.id}`,
   });
