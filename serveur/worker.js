@@ -5,8 +5,10 @@
                    puis débite. Si Smoobu refuse (dates prises), la carte est libérée sans débit.
    GET  /etat      indique au site où en est le paiement. Ne renvoie aucune donnée personnelle.
 
+   Toutes les 15 min : cherche les réservations du site annulées dans Smoobu et rembourse selon ANNULATION.
+
    Secrets à saisir dans Cloudflare, jamais ici : SMOOBU_API_KEY, SMOOBU_API_SECRET, STRIPE_SECRET, STRIPE_PUBLIC, STRIPE_WEBHOOK.
-   STRIPE_SECRET : clé limitée (rk_…), droits d'écriture sur Checkout Sessions et PaymentIntents seulement.
+   STRIPE_SECRET : clé limitée (rk_…), droits d'écriture sur Checkout Sessions, PaymentIntents et Charges/Refunds seulement.
    Réglages publics (wrangler.toml) : MODE, SITE, ORIGINES, CANAL.
 
    Mode test : avec une clé Stripe de test, RIEN n'est écrit dans Smoobu. L'écriture ne s'active
@@ -20,12 +22,16 @@ const LOGEMENTS = {
 };
 /* Mêmes valeurs que SITE.taxe dans index.html */
 const TAXE = { taux: .05, plafond: 4, additionnelle: .1 };
+/* Annulation : tout est rendu jusqu'à 5 jours avant l'arrivée, ensuite la taxe de séjour seulement.
+   Même valeur que SITE.annulation dans index.html. */
+const ANNULATION = 5;
 const LANGUES = ['fr', 'de', 'en', 'it', 'nl'];
 
 const reel = env => /^(sk|rk)_live_/.test(env.STRIPE_SECRET || '');
 const jourSuivant = k => new Date(Date.parse(k + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
 const vraieDate = k => /^\d{4}-\d\d-\d\d$/.test(k) && !isNaN(Date.parse(k)) && new Date(k + 'T12:00:00Z').toISOString().slice(0, 10) === k;
-const aujourdhui = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date());
+const jourParis = d => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(d);
+const aujourdhui = () => jourParis(new Date());
 const nuits = (x, y) => { const r = []; for (let k = x; k < y && r.length < 100; k = jourSuivant(k)) r.push(k); return r; };
 const jma = (k, l) => new Intl.DateTimeFormat({ fr: 'fr-FR', de: 'de-DE', en: 'en-GB', it: 'it-IT', nl: 'nl-NL' }[l], { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(k + 'T12:00:00Z'));
 const pause = ms => new Promise(r => setTimeout(r, ms));
@@ -155,6 +161,34 @@ async function finaliser(env, piId) {
   }
 }
 
+/* ---------- Annulations ---------- */
+async function rembourser(env, b, actives) {
+  const piId = /Paiement Stripe (pi_\w+)\s*$/.exec(b.notice || '')?.[1];
+  /* Réservation déplacée ou recréée avec le même paiement : ce n'est pas une annulation. */
+  if (!piId || actives.some(n => n.includes(piId))) return;
+  const pi = await stripe(env, 'GET', `payment_intents/${piId}?expand[]=latest_charge`), m = pi.metadata;
+  if (pi.status !== 'succeeded' || m.smoobu !== String(b.id) || m.rembourse || pi.latest_charge?.amount_refunded > 0) return;
+  /* Date retenue : la plus favorable au voyageur entre le moment où Smoobu note l'annulation et maintenant. */
+  const note = String(b.modifiedAt || b['modified-at'] || '').slice(0, 10), ici = aujourdhui(), le = vraieDate(note) && note < ici ? note : ici;
+  const avant = Math.round((Date.parse(b.arrival) - Date.parse(le)) / 864e5), montant = avant >= ANNULATION ? pi.amount_received : Number(m.taxe);
+  if (!(montant > 0)) return;
+  await stripe(env, 'POST', 'refunds', { payment_intent: piId, amount: montant, reason: 'requested_by_customer', 'metadata[smoobu]': b.id, 'metadata[jours_avant]': avant }, 'rembourse-' + piId);
+  await stripe(env, 'POST', 'payment_intents/' + piId, { 'metadata[rembourse]': montant });
+  console.log('Remboursement', piId, montant, avant + ' j avant');
+}
+
+async function annulations(env) {
+  if (!reel(env) || env.MODE !== 'reel') return; /* en essai, aucune réservation du site n'existe dans Smoobu */
+  const depuis = jourParis(new Date(Date.now() - 3 * 864e5)), tout = [];
+  for (let page = 1, n = 1; page <= n && page <= 20; page++) {
+    const r = await smoobu(env, 'GET', '/api/reservations', [['modifiedFrom', depuis], ['showCancellation', 'true'], ['pageSize', 100], ['page', page]]);
+    if (r.statut !== 200 || !Array.isArray(r.data?.bookings)) throw new Error('Smoobu, lecture des annulations : ' + r.statut);
+    tout.push(...r.data.bookings); n = r.data.page_count || 1;
+  }
+  const annule = b => b.type === 'cancellation', actives = tout.filter(b => !annule(b)).map(b => String(b.notice || ''));
+  for (const b of tout.filter(annule)) try { await rembourser(env, b, actives); } catch (e) { console.error('Remboursement à vérifier', b.id, e.message); }
+}
+
 async function etat(env, s) {
   if (!/^cs_(test|live)_\w{10,200}$/.test(s || '')) throw new Refus('demande');
   const x = await stripe(env, 'GET', `checkout/sessions/${s}?expand[]=payment_intent`), pi = x.payment_intent;
@@ -165,6 +199,7 @@ async function etat(env, s) {
 }
 
 export default {
+  async scheduled(_, env) { await annulations(env); },
   async fetch(req, env) {
     const u = new URL(req.url), origine = req.headers.get('Origin') || '', permis = (env.ORIGINES || '').split(',').map(o => o.trim()).includes(origine);
     const cors = permis ? { 'Access-Control-Allow-Origin': origine, 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Allow-Methods': 'GET, POST', Vary: 'Origin' } : {};

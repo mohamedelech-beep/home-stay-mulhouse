@@ -7,7 +7,7 @@ globalThis.fetch=async(url,o={})=>{const u=new URL(url),m=o.method;
  if(u.host==='login.smoobu.com'){const h=o.headers,t=[m,u.pathname,u.search.slice(1),h['X-Timestamp'],h['X-Nonce'],createHash('sha256').update(o.body||'').digest('hex'),'k'].join('\n');
   assert.equal(h['X-Signature'],createHmac('sha256','s').update(t).digest('base64'),'signature Smoobu');
   if(u.pathname==='/api/rates'){const d={};for(let i=0;i<40;i++)d[D(i)]={price:82,min_length_of_stay:S.mini,available:S.pris.includes(D(i))?0:1};return J({data:{[u.searchParams.get('apartments[]')]:d}})}
-  if(m==='GET')return J({bookings:S.resas});
+  if(m==='GET'){if(u.searchParams.has('modifiedFrom'))assert.equal(u.searchParams.get('showCancellation'),'true');return J({bookings:S.resas,page_count:1})}
   log.push('smoobu '+m);if(m==='DELETE'){S.resas=[];return J({success:true})}
   if(S.panne){if(S.panne==='apres')S.resas.push({id:9,...JSON.parse(o.body)});return J({},500)}
   if(S.resas.length)return J({validation_messages:{error:'There exists already a reservation'}},400);
@@ -15,9 +15,10 @@ globalThis.fetch=async(url,o={})=>{const u=new URL(url),m=o.method;
  const b=Object.fromEntries(new URLSearchParams(o.body||'')),c=u.pathname.slice(4);
  if(c==='checkout/sessions'){sess=b;const md={};for(const k in b){const r=/^payment_intent_data\[metadata\]\[(\w+)\]$/.exec(k);if(r)md[r[1]]=b[k]}P={id:'pi_1',status:'requires_capture',metadata:md};return J({client_secret:'cs_secret'})}
  if(c.startsWith('checkout/sessions/'))return J({status:'complete',payment_intent:P});
- if(c.endsWith('/capture')){log.push('debit');if(S.cap){P.status=S.cap;return J({error:{code:'x'}},400)}P.status='succeeded';return J(P)}
+ if(c==='refunds'){assert.match(o.headers['Idempotency-Key'],/^rembourse-/);log.push('rembourse '+b.amount);P.latest_charge={amount_refunded:+b.amount};return J({id:'re'})}
+ if(c.endsWith('/capture')){log.push('debit');if(S.cap){P.status=S.cap;return J({error:{code:'x'}},400)}P.status='succeeded';P.amount_received=+P.metadata.total;return J(P)}
  if(c.endsWith('/cancel')){log.push('libere');P.status='canceled';return J(P)}
- if(m==='POST'){P.metadata.smoobu=b['metadata[smoobu]']}return J(P)};
+ if(m==='POST'){for(const k in b)P.metadata[k.slice(9,-1)]=b[k]}return J(P)};
 const raz=(l)=>{S={mini:1,pris:[],resas:[]};log=[];env={...env0,MODE:l?'reel':'test',STRIPE_SECRET:l?'sk_live_x':'sk_test_x'}};
 const base={id:'3588352',x:X,y:Y,p:2,prenom:'A',nom:'B',email:'a@b.fr',tel:'0612345678',langue:'it',vu:17302};
 const post=(c,o='https://site')=>w.fetch(new Request('https://api/reserver',{method:'POST',headers:{Origin:o},body:JSON.stringify(c)}),env).then(async r=>[r.status,await r.json()]);
@@ -34,5 +35,14 @@ await T('réponse perdue après création : pas de doublon',async()=>{raz(1);awa
 await T('autorisation expirée : dates rendues',async()=>{raz(1);await post(base);S.cap='canceled';assert.equal(await hook(),200);assert.deepEqual(log,['smoobu POST','debit','smoobu DELETE'])});
 await T('refus : nuit prise, minimum, prix modifié, données fausses',async()=>{raz();S.pris=[D(21)];assert.equal((await post(base))[1].erreur,'dates');raz();S.mini=3;assert.deepEqual((await post(base))[1],{erreur:'mini',mini:3});raz();assert.deepEqual((await post({...base,vu:100}))[1],{erreur:'prix',total:17302});
  for(const c of[{x:'2027-02-31'},{x:Y,y:X},{x:D(-3)},{p:5},{p:1.5},{id:'1'},{id:'constructor'},{y:D(300)}])assert.equal((await post({...base,...c}))[1].erreur,'demande',JSON.stringify(c));for(const c of[{email:'x'},{nom:' '},{tel:'12'}])assert.equal((await post({...base,...c}))[1].erreur,'coordonnees')});
+const cron=()=>w.scheduled({},env),annule=async(arr,modif,message)=>{raz(1);await post({...base,message});await hook();log=[];Object.assign(S.resas[0],{type:'cancellation',arrival:arr,modifiedAt:modif||D(0)+' 12:00'});await cron();await cron();return log};
+await T('annulation : tout rendu à 5 jours et plus, une seule fois',async()=>{assert.deepEqual(await annule(D(5)),['rembourse 17302']);assert.deepEqual(await annule(D(20)),['rembourse 17302'])});
+await T('annulation à moins de 5 jours : taxe seulement',async()=>{assert.deepEqual(await annule(D(4)),['rembourse 902']);assert.deepEqual(await annule(D(0)),['rembourse 902'])});
+await T('détection tardive : date de Smoobu retenue',async()=>{assert.deepEqual(await annule(D(4),D(-2)+' 09:00'),['rembourse 17302'])});
+await T('pas de remboursement : déjà fait, non annulée, déplacée, autre canal, note trafiquée',async()=>{
+ const sans=async f=>{raz(1);await post(base);await hook();log=[];Object.assign(S.resas[0],{type:'cancellation',arrival:D(20)});f();await cron();assert.deepEqual(log,[])};
+ await sans(()=>{P.latest_charge={amount_refunded:500}});await sans(()=>{S.resas[0].type='reservation'});await sans(()=>{S.resas.push({...S.resas[0],id:10,type:'reservation'})});
+ await sans(()=>{S.resas[0].notice='Airbnb'});await sans(()=>{S.resas[0].id=77});await sans(()=>{env.MODE='test';env.STRIPE_SECRET='sk_test_x'});
+ assert.deepEqual(await annule(D(9),0,'Paiement Stripe pi_999'),['rembourse 17302'])});
 await T('essai : clé réelle refusée',async()=>{raz(1);env.MODE='test';assert.equal((await post(base))[0],502);assert.equal(await hook(),502);assert.deepEqual(log,[])});
 await T('sécurité : autre site, fausse signature, vieille signature',async()=>{raz(1);assert.equal((await post(base,'https://pirate'))[0],403);await post(base);assert.equal(await hook('faux'),400);assert.equal(await hook(0,900),400);assert.deepEqual(log,[])});
