@@ -27,6 +27,7 @@ const jourSuivant = k => new Date(Date.parse(k + 'T12:00:00Z') + 864e5).toISOStr
 const vraieDate = k => /^\d{4}-\d\d-\d\d$/.test(k) && !isNaN(Date.parse(k)) && new Date(k + 'T12:00:00Z').toISOString().slice(0, 10) === k;
 const aujourdhui = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date());
 const nuits = (x, y) => { const r = []; for (let k = x; k < y && r.length < 100; k = jourSuivant(k)) r.push(k); return r; };
+const jma = (k, l) => new Intl.DateTimeFormat({ fr: 'fr-FR', de: 'de-DE', en: 'en-GB', it: 'it-IT', nl: 'nl-NL' }[l], { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(k + 'T12:00:00Z'));
 const pause = ms => new Promise(r => setTimeout(r, ms));
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const octets = s => new TextEncoder().encode(s);
@@ -103,9 +104,9 @@ async function reserver(env, d) {
     /* Moyens de paiement choisis dans le tableau de bord Stripe ; seuls ceux qui savent autoriser puis débiter s'affichent. */
     expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
     'line_items[0][quantity]': 1, 'line_items[0][price_data][currency]': 'eur', 'line_items[0][price_data][unit_amount]': v.total,
-    'line_items[0][price_data][product_data][name]': `${a.nom}, ${x} → ${y}`,
+    'line_items[0][price_data][product_data][name]': `${a.nom}, ${jma(x, langue)} → ${jma(y, langue)}`,
     'payment_intent_data[capture_method]': 'manual', 'payment_intent_data[receipt_email]': c.email,
-    'payment_intent_data[description]': `${a.nom}, ${x} au ${y}`,
+    'payment_intent_data[description]': `${a.nom}, ${jma(x, 'fr')} au ${jma(y, 'fr')}`,
     return_url: env.SITE + '?s={CHECKOUT_SESSION_ID}#merci',
     ...Object.fromEntries(Object.entries(meta).map(([k, w]) => [`payment_intent_data[metadata][${k}]`, String(w)])),
   });
