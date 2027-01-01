@@ -220,8 +220,8 @@ const add=(k,n)=>{const d=day(k);d.setDate(d.getDate()+n);return iso(d)},loc=()=
 function mois(a,o,x,y){const t=k=>BK[k][L],now=iso(new Date()),t0=new Date(),r=rate(a),f=new Date(t0.getFullYear(),t0.getMonth()+o,1,12),n=new Date(f.getFullYear(),f.getMonth()+1,0).getDate(),off=(f.getDay()+6)%7;
   const wd=Array.from({length:7},(_,i)=>new Date(2024,0,1+i,12).toLocaleDateString(loc(),{weekday:'short'}).slice(0,2));
   return `<div><h3>${f.toLocaleDateString(loc(),{month:'long',year:'numeric'})}</h3><div class="g">${wd.map(w=>`<span>${w}</span>`).join('')}${Array.from({length:off},()=>'<span></span>').join('')}${Array.from({length:n},(_,i)=>{const k=iso(new Date(f.getFullYear(),f.getMonth(),i+1,12)),past=k<now,bz=!past&&night(a,k);
-   const out=x&&!y&&k>x&&!clash(a,x,k),dis=past||(bz&&!out),c=[past?'past':bz?'bz':'',k===x||k===y?'ed':x&&y&&k>x&&k<y?'in':''].join(' '),p=r&&!past&&!bz&&r[k]?.[0];
-   return `<button type="button" data-d="${k}" class="${c}"${dis?' disabled':''} aria-label="${day(k).toLocaleDateString(loc(),{day:'numeric',month:'long'})}, ${bz&&!out?t('busy'):t('free')}${p?', '+eur(p):''}">${i+1}${p?`<small>${Math.round(p)} €</small>`:''}</button>`}).join('')}</div></div>`}
+   const dep=x&&!y&&k>x,no=dep?clash(a,x,k):bz,red=dep?no&&night(a,add(k,-1)):bz,dis=past||no,c=[past?'past':red?'bz':no?'past':'',k===x||k===y?'ed':x&&y&&k>x&&k<y?'in':''].join(' '),p=r&&!past&&!bz&&!no&&r[k]?.[0];
+   return `<button type="button" data-d="${k}" class="${c}"${dis?' disabled':''} aria-label="${day(k).toLocaleDateString(loc(),{day:'numeric',month:'long'})}, ${no?t('busy'):t('free')}${p?', '+eur(p):''}">${i+1}${p?`<small>${Math.round(p)} €</small>`:''}</button>`}).join('')}</div></div>`}
 function cal(){const a=bk,[x,y]=stay,t=k=>BK[k][L],r=rate(a);
  if(!own(a)){if(!$('cb').querySelector('iframe'))$('cb').innerHTML=`<iframe title="${t('cal')}" src="${SITE.calendrier}${a.id}/${a.cal}"></iframe>`;$('cnv').hidden=true;return}
  $('cnv').hidden=false;
