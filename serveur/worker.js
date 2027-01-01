@@ -34,6 +34,8 @@ const jourParis = d => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Pari
 const aujourdhui = () => jourParis(new Date());
 const nuits = (x, y) => { const r = []; for (let k = x; k < y && r.length < 100; k = jourSuivant(k)) r.push(k); return r; };
 const jma = (k, l) => new Intl.DateTimeFormat({ fr: 'fr-FR', de: 'de-DE', en: 'en-GB', it: 'it-IT', nl: 'nl-NL' }[l], { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(k + 'T12:00:00Z'));
+/* Même règle que dans index.html */
+const mail = v => v.length <= 120 && /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,24}$/i.test(v);
 const pause = ms => new Promise(r => setTimeout(r, ms));
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const octets = s => new TextEncoder().encode(s);
@@ -100,7 +102,7 @@ async function reserver(env, d) {
   const id = String(d.id), a = Object.hasOwn(LOGEMENTS, id) && LOGEMENTS[id], x = String(d.x), y = String(d.y), p = Number(d.p);
   const c = { prenom: txt(d.prenom, 60), nom: txt(d.nom, 60), email: txt(d.email, 120), tel: txt(d.tel, 30), message: txt(d.message, 400), heure: txt(d.heure, 5) };
   if (!a || !vraieDate(x) || !vraieDate(y) || y <= x || x < aujourdhui() || !Number.isInteger(p) || p < 1 || p > a.pax || nuits(x, y).length > 90) throw new Refus('demande');
-  if (!c.prenom || !c.nom || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c.email) || !/^\+[1-9]\d{7,14}$/.test(c.tel) || !/^(1[6-9]|2[0-3]):00$/.test(c.heure)) throw new Refus('coordonnees');
+  if (!c.prenom || !c.nom || !mail(c.email) || !/^\+[1-9]\d{7,14}$/.test(c.tel) || !/^(1[6-9]|2[0-3]):00$/.test(c.heure)) throw new Refus('coordonnees');
   const v = await devis(env, id, x, y, p);
   if (v.total !== Number(d.vu)) throw new Refus('prix', { total: v.total });
   const langue = LANGUES.includes(d.langue) ? d.langue : 'en';
