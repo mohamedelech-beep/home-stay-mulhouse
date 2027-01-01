@@ -6,6 +6,7 @@
    GET  /etat      indique au site où en est le paiement. Ne renvoie aucune donnée personnelle.
 
    Secrets à saisir dans Cloudflare, jamais ici : SMOOBU_API_KEY, SMOOBU_API_SECRET, STRIPE_SECRET, STRIPE_WEBHOOK.
+   STRIPE_SECRET : clé limitée (rk_…), droits d'écriture sur Checkout Sessions et PaymentIntents seulement.
    Réglages publics (wrangler.toml) : STRIPE_PUBLIC, SITE, ORIGINES, CANAL.
 
    Mode test : avec une clé Stripe de test, RIEN n'est écrit dans Smoobu. L'écriture ne s'active
@@ -68,7 +69,7 @@ async function devis(env, id, x, y, p) {
 async function stripe(env, methode, chemin, champs, cle) {
   const r = await fetch('https://api.stripe.com/v1/' + chemin, {
     method: methode, body: champs ? new URLSearchParams(champs).toString() : undefined,
-    headers: { Authorization: 'Bearer ' + env.STRIPE_SECRET, 'Stripe-Version': '2025-03-31.basil', 'Content-Type': 'application/x-www-form-urlencoded', ...(cle ? { 'Idempotency-Key': cle } : {}) },
+    headers: { Authorization: 'Bearer ' + env.STRIPE_SECRET, 'Stripe-Version': '2026-12-16.endive', 'Content-Type': 'application/x-www-form-urlencoded', ...(cle ? { 'Idempotency-Key': cle } : {}) },
   });
   const data = await r.json();
   if (!r.ok) throw Object.assign(new Error('Stripe : ' + (data.error?.code || data.error?.type || r.status)), { stripe: data.error });
@@ -98,8 +99,9 @@ async function reserver(env, d) {
   const langue = LANGUES.includes(d.langue) ? d.langue : 'en';
   const meta = { id, x, y, p, total: v.total, taxe: v.taxe, langue, ...c };
   const s = await stripe(env, 'POST', 'checkout/sessions', {
-    mode: 'payment', ui_mode: 'embedded', locale: langue, customer_email: c.email,
-    'payment_method_types[0]': 'card', expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
+    mode: 'payment', ui_mode: 'embedded_page', integration_identifier: 'home_stay_site_kqzrvmtb', locale: langue, customer_email: c.email,
+    /* Moyens de paiement choisis dans le tableau de bord Stripe ; seuls ceux qui savent autoriser puis débiter s'affichent. */
+    expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
     'line_items[0][quantity]': 1, 'line_items[0][price_data][currency]': 'eur', 'line_items[0][price_data][unit_amount]': v.total,
     'line_items[0][price_data][product_data][name]': `${a.nom}, ${x} → ${y}`,
     'payment_intent_data[capture_method]': 'manual', 'payment_intent_data[receipt_email]': c.email,
@@ -171,7 +173,7 @@ export default {
         const brut = await req.text();
         if (!await signatureValide(env, brut, req.headers.get('Stripe-Signature'))) return rep({ erreur: 'signature' }, 400);
         const e = JSON.parse(brut);
-        if (e.type === 'checkout.session.completed' && e.data.object.payment_intent) await finaliser(env, e.data.object.payment_intent);
+        if (['checkout.session.completed', 'checkout.session.async_payment_succeeded'].includes(e.type) && e.data.object.payment_intent) await finaliser(env, e.data.object.payment_intent);
         return rep({ ok: true });
       }
       if (!permis) return rep({ erreur: 'origine' }, 403);

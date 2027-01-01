@@ -24,7 +24,7 @@ const post=(c,o='https://site')=>w.fetch(new Request('https://api/reserver',{met
 const hook=(bad,age=0)=>{const b=JSON.stringify({type:'checkout.session.completed',data:{object:{payment_intent:'pi_1'}}}),t=Math.floor(Date.now()/1000)-age;return w.fetch(new Request('https://api/stripe',{method:'POST',headers:{'Stripe-Signature':`t=${t},v1=${createHmac('sha256',bad||'whsec_x').update(t+'.'+b).digest('hex')}`},body:b}),env).then(r=>r.status)};
 const etat=()=>w.fetch(new Request('https://api/etat?s=cs_test_abcdefghijkl',{headers:{Origin:'https://site'}}),env).then(r=>r.json());
 const T=async(n,f)=>{await f();console.log('OK ',n)};console.error=()=>{};
-await T('devis 164 + 9,02 et carte seulement autorisée',async()=>{raz();const r=await post(base);assert.equal(r[0],200);assert.equal(sess['line_items[0][price_data][unit_amount]'],'17302');assert.equal(sess['payment_intent_data[capture_method]'],'manual')});
+await T('devis 164 + 9,02 et carte seulement autorisée',async()=>{raz();const r=await post(base);assert.equal(r[0],200);assert.equal(sess['line_items[0][price_data][unit_amount]'],'17302');assert.equal(sess['payment_intent_data[capture_method]'],'manual');assert.equal(sess.ui_mode,'embedded_page');assert(!Object.keys(sess).some(k=>k.startsWith('payment_method_types')))});
 await T('mode test : débit test, rien dans Smoobu',async()=>{assert.equal(await hook(),200);assert.deepEqual(log,['debit']);assert.equal((await etat()).etat,'ok')});
 await T('réel : réservation puis débit',async()=>{raz(1);await post(base);await hook();assert.deepEqual(log,['smoobu POST','debit']);assert.equal(S.resas[0].price,173.02)});
 await T('rappel en double : une seule réservation, un seul débit',async()=>{await hook();assert.deepEqual(log,['smoobu POST','debit'])});

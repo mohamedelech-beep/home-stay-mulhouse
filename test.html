@@ -323,7 +323,7 @@ function formu(a){const [x,y,p]=stay,C=[['pn','prenom','given-name','text'],['nm
   $('rb').disabled=true;
   try{const r=await fetch(SITE.resa+'/reserver',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...co,id:a.id,x,y,p:+p,langue:L,vu:Math.round(du*100)})}),j=await r.json();
    if(!r.ok){if(j.erreur==='prix'){du=j.total/100;$('rb').textContent=zt('py',eur(du));$('mot').parentNode.querySelector('dl')?.remove()}$('rb').disabled=false;return er(j.erreur==='prix'?zt('ep',eur(du)):j.erreur==='dates'?zt('ed'):j.erreur==='mini'?BK.mini[L].replace('{n}',j.mini):j.erreur==='coordonnees'?zt('ec'):zt('ex'))}
-   await charge('https://js.stripe.com/basil/stripe.js');const c=await Stripe(j.cle,{locale:L}).initEmbeddedCheckout({clientSecret:j.secret});if(!m.isConnected)return c.destroy();stp=c;
+   await charge('https://js.stripe.com/endive/stripe.js');const c=await Stripe(j.cle,{locale:L}).createEmbeddedCheckoutPage({fetchClientSecret:async()=>j.secret});if(!m.isConnected)return c.destroy();stp=c;
    m.innerHTML=`${/^pk_test/.test(j.cle)?ban():''}<div id="pz"></div><p><button type="button" class="lk" id="rc">${zt('ch')}</button></p>`;$('rc').onclick=()=>formu(a);c.mount('#pz');scrollTo({top:0,behavior:'instant'})
   }catch(x){if($('rb')){$('rb').disabled=false;er(zt('ex'))}}})}
 /* Retour de paiement : #merci */
