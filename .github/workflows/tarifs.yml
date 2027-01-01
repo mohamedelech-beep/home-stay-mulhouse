@@ -1,0 +1,43 @@
+name: Prix du site
+
+# Lit les prix et les nuits minimum dans Smoobu (lecture seule) et les
+# enregistre dans tarifs.json, sur la branche "donnees" (remplacee a chaque fois).
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tarifs
+
+jobs:
+  tarifs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SMOOBU_API_KEY: ${{ secrets.SMOOBU_API_KEY }}
+      SMOOBU_API_SECRET: ${{ secrets.SMOOBU_API_SECRET }}
+      TZ: Europe/Paris
+    steps:
+      - name: Cles absentes
+        if: env.SMOOBU_API_KEY == ''
+        run: echo "Ajoutez SMOOBU_API_KEY et SMOOBU_API_SECRET dans Settings > Secrets and variables > Actions."
+      - uses: actions/checkout@v4
+        if: env.SMOOBU_API_KEY != ''
+      - name: Lire Smoobu
+        if: env.SMOOBU_API_KEY != ''
+        run: python3 tarifs.py
+      - name: Enregistrer tarifs.json sur la branche donnees
+        if: env.SMOOBU_API_KEY != ''
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan donnees
+          git rm -rfq --cached .
+          git add -f tarifs.json
+          git commit -qm "Prix du site"
+          git push -qf origin donnees

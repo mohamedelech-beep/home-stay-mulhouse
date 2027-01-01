@@ -141,7 +141,7 @@ dialog{border:0;border-radius:16px;padding:26px;width:min(520px,calc(100vw - 32p
 const SITE={smoobu:'https://booking.smoobu.com/homeStayMulhouse',email:'mulhouse.bnb@gmail.com',whatsapp:'',legal:'',
  /* Calendrier de la page Réserver. direct:true affiche le calendrier et le moteur de réservation Smoobu dans le site, en temps réel : à activer sur votre propre domaine (bloqué dans Claude). Sinon : copie des dates "busy" ci-dessous, relevée à "releve". */
  direct:true,calendrier:'https://login.smoobu.com/fr/cockpit/widget/show-calendar-iframe/',releve:'2027-01-01T18:20',
- /* Fichier facultatif de prix et disponibilités. Absent ou vieux de plus de 6 h : le calendrier Smoobu en direct est affiché. */
+ /* Prix et nuits minimum, lus dans Smoobu par .github/workflows/tarifs.yml. Absent ou vieux de plus de 6 h : le total s'affiche seulement à l'étape suivante. */
  tarifs:'https://raw.githubusercontent.com/mohamedelech-beep/home-stay-mulhouse/donnees/tarifs.json'};
 const APTS=[
  {id:'3588352',cal:'03ca9f718d9e200090c0826a676b8325e21b385e8a33513622c384b6309669c6',busy:[['2027-01-01','2027-01-02'],['2027-01-06','2027-01-07'],['2027-02-22','2027-02-26']],eq:'bath:hair gel shamp soap hot bidet clean|bed:linen cotton basics black washer iron rack hang dress2|kit:fridge freezer oven induc micro espr coffee kettle toast cook dish table compact|net:wifi eth desk tv|clim:heat fans|fam:cot|out:entry balc furn|park:site off|serv:key pets long maid|sec:smoke|no:ac co',top:1,name:{fr:'Spacieux & Moderne',de:'Geräumig & Modern',en:'Spacious & Modern'},floor:{fr:'Rue de Gunsbach',de:'Rue de Gunsbach',en:'Rue de Gunsbach'},size:'53 m²',rooms:1,pax:4,note:'4,93',n:15,from:75,pts:['park','queen','rain','wash','balc','desk','cafe'],art:'sp',first:[11,29,21,28,16],ph:[['liv',13],['kit',6],['bed',8],['bath',7],['out',4]],numero:''},
@@ -208,10 +208,10 @@ $('cf').addEventListener('submit',e=>{e.preventDefault();const u=U[L],t=$('cm').
 let bk=null,cm=0,RT=null,stay=['','','2'];
 const add=(k,n)=>{const d=day(k);d.setDate(d.getDate()+n);return iso(d)},loc=()=>({fr:'fr-FR',de:'de-DE',en:'en-GB'}[L]),nn=(x,y)=>Math.round((day(y)-day(x))/864e5),eur=n=>n.toLocaleString(loc(),{style:'currency',currency:'EUR',maximumFractionDigits:n%1?2:0}),
  dm=k=>{const [y,m,d]=k.split('-');return encodeURIComponent(d+'/'+m+'/'+y)},smo=(a,x,y,p)=>`${SITE.smoobu}?apartmentId=${a.id}&arrivalDate=${dm(x)}&departureDate=${dm(y)}&adults=${p}&children=0`,
- rate=a=>RT?.logements?.[a.id],own=a=>!SITE.direct||!!rate(a),
- night=(a,k)=>{const r=rate(a);return r?!(r[k]&&r[k][1]>0&&r[k][0]>0):a.busy.some(([x,y])=>k>=x&&k<y)},
+ rate=a=>RT?.logements?.[a.id],own=a=>!SITE.direct||!!(RT?.dispo&&rate(a)),
+ night=(a,k)=>{const r=rate(a);return SITE.direct?!!(RT?.dispo&&r&&!(r[k]&&r[k][2]>0)):a.busy.some(([x,y])=>k>=x&&k<y)},
  clash=(a,x,y)=>{for(let k=x;k<y;k=add(k,1))if(night(a,k))return true;return false},
- total=(a,x,y)=>{const r=rate(a);if(!r)return null;let s=0;for(let k=x;k<y;k=add(k,1))s+=r[k]?.[0]||0;return s};
+ total=(a,x,y)=>{const r=rate(a);if(!r)return null;let s=0;for(let k=x;k<y;k=add(k,1)){if(!(r[k]?.[0]>0))return null;s+=r[k][0]}return s};
 function cal(){const a=bk,[x,y]=stay,now=iso(new Date()),t0=new Date(),t=k=>BK[k][L],r=rate(a);
  if(!own(a)){if(!$('cb').querySelector('iframe'))$('cb').innerHTML=`<iframe title="${t('cal')}" src="${SITE.calendrier}${a.id}/${a.cal}"></iframe>`;$('cnv').hidden=true;return}
  $('cnv').hidden=false;
@@ -243,7 +243,7 @@ function book(a){bk=a;const u=U[L],t=k=>BK[k][L];
  $('cp').onclick=()=>{cm--;cal()};$('cx').onclick=()=>{cm++;cal()};
  $('bi').onchange=()=>{stay[0]=$('bi').value;if(stay[1]<=stay[0])stay[1]='';upd()};$('bo').onchange=()=>{stay[1]=$('bo').value;upd()};$('br').onclick=()=>{stay[0]=stay[1]='';upd()};
  $('pm').onclick=()=>{stay[2]=String(+stay[2]-1);side()};$('pp').onclick=()=>{stay[2]=String(+stay[2]+1);side()};
- $('bf').onsubmit=e=>{e.preventDefault();const [x,y,p]=stay,n=x&&y?nn(x,y):0,mi=rate(a)?.[x]?.[2]||1;
+ $('bf').onsubmit=e=>{e.preventDefault();const [x,y,p]=stay,n=x&&y?nn(x,y):0,mi=rate(a)?.[x]?.[1]||1;
   if(!x||!y){opn(true);if(own(a))$('dispo').scrollIntoView();else $(x?'bo':'bi').focus();return $('be').textContent=u.e1}
   const er=x<iso(new Date())?u.e3:n<1?u.e2:n>90?u.e4:own(a)&&clash(a,x,y)?t('clash'):n<mi?t('mini').replace('{n}',mi):'';if(er){opn(true);return $('be').textContent=er}
   if(SITE.direct){const h=`#payer-${a.art}/${x}/${y}/${p}`;history.pushState?.(null,'',h);return page(h)}
