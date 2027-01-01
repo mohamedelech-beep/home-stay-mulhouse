@@ -7,7 +7,7 @@
 
    Secrets à saisir dans Cloudflare, jamais ici : SMOOBU_API_KEY, SMOOBU_API_SECRET, STRIPE_SECRET, STRIPE_PUBLIC, STRIPE_WEBHOOK.
    STRIPE_SECRET : clé limitée (rk_…), droits d'écriture sur Checkout Sessions et PaymentIntents seulement.
-   Réglages publics (wrangler.toml) : SITE, ORIGINES, CANAL.
+   Réglages publics (wrangler.toml) : MODE, SITE, ORIGINES, CANAL.
 
    Mode test : avec une clé Stripe de test, RIEN n'est écrit dans Smoobu. L'écriture ne s'active
    qu'avec une clé Stripe réelle, pour ne jamais débiter sans réserver, ni bloquer des dates pour un test. */
@@ -169,6 +169,8 @@ export default {
     const cors = permis ? { 'Access-Control-Allow-Origin': origine, 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Allow-Methods': 'GET, POST', Vary: 'Origin' } : {};
     const rep = (o, statut = 200) => new Response(JSON.stringify(o), { status: statut, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...cors } });
     try {
+      /* Une clé réelle n'est acceptée qu'avec MODE = "reel" dans wrangler.toml. */
+      if (reel(env) !== (env.MODE === 'reel')) throw new Error('MODE et clé Stripe ne correspondent pas');
       if (u.pathname === '/stripe' && req.method === 'POST') {
         const brut = await req.text();
         if (!await signatureValide(env, brut, req.headers.get('Stripe-Signature'))) return rep({ erreur: 'signature' }, 400);

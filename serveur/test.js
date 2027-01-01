@@ -18,7 +18,7 @@ globalThis.fetch=async(url,o={})=>{const u=new URL(url),m=o.method;
  if(c.endsWith('/capture')){log.push('debit');if(S.cap){P.status=S.cap;return J({error:{code:'x'}},400)}P.status='succeeded';return J(P)}
  if(c.endsWith('/cancel')){log.push('libere');P.status='canceled';return J(P)}
  if(m==='POST'){P.metadata.smoobu=b['metadata[smoobu]']}return J(P)};
-const raz=(l)=>{S={mini:1,pris:[],resas:[]};log=[];env={...env0,STRIPE_SECRET:l?'sk_live_x':'sk_test_x'}};
+const raz=(l)=>{S={mini:1,pris:[],resas:[]};log=[];env={...env0,MODE:l?'reel':'test',STRIPE_SECRET:l?'sk_live_x':'sk_test_x'}};
 const base={id:'3588352',x:X,y:Y,p:2,prenom:'A',nom:'B',email:'a@b.fr',tel:'0612345678',langue:'it',vu:17302};
 const post=(c,o='https://site')=>w.fetch(new Request('https://api/reserver',{method:'POST',headers:{Origin:o},body:JSON.stringify(c)}),env).then(async r=>[r.status,await r.json()]);
 const hook=(bad,age=0)=>{const b=JSON.stringify({type:'checkout.session.completed',data:{object:{payment_intent:'pi_1'}}}),t=Math.floor(Date.now()/1000)-age;return w.fetch(new Request('https://api/stripe',{method:'POST',headers:{'Stripe-Signature':`t=${t},v1=${createHmac('sha256',bad||'whsec_x').update(t+'.'+b).digest('hex')}`},body:b}),env).then(r=>r.status)};
@@ -34,4 +34,5 @@ await T('réponse perdue après création : pas de doublon',async()=>{raz(1);awa
 await T('autorisation expirée : dates rendues',async()=>{raz(1);await post(base);S.cap='canceled';assert.equal(await hook(),200);assert.deepEqual(log,['smoobu POST','debit','smoobu DELETE'])});
 await T('refus : nuit prise, minimum, prix modifié, données fausses',async()=>{raz();S.pris=[D(21)];assert.equal((await post(base))[1].erreur,'dates');raz();S.mini=3;assert.deepEqual((await post(base))[1],{erreur:'mini',mini:3});raz();assert.deepEqual((await post({...base,vu:100}))[1],{erreur:'prix',total:17302});
  for(const c of[{x:'2027-02-31'},{x:Y,y:X},{x:D(-3)},{p:5},{p:1.5},{id:'1'},{id:'constructor'},{y:D(300)}])assert.equal((await post({...base,...c}))[1].erreur,'demande',JSON.stringify(c));for(const c of[{email:'x'},{nom:' '},{tel:'12'}])assert.equal((await post({...base,...c}))[1].erreur,'coordonnees')});
+await T('essai : clé réelle refusée',async()=>{raz(1);env.MODE='test';assert.equal((await post(base))[0],502);assert.equal(await hook(),502);assert.deepEqual(log,[])});
 await T('sécurité : autre site, fausse signature, vieille signature',async()=>{raz(1);assert.equal((await post(base,'https://pirate'))[0],403);await post(base);assert.equal(await hook('faux'),400);assert.equal(await hook(0,900),400);assert.deepEqual(log,[])});
