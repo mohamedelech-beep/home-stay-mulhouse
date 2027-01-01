@@ -1,6 +1,6 @@
 name: Prix du site
 
-# Lit les prix et les nuits minimum dans Smoobu (lecture seule) et les
+# Lit les prix, nuits minimum et nuits libres dans Smoobu (lecture seule) et les
 # enregistre dans tarifs.json, sur la branche "donnees" (remplacee a chaque fois).
 
 on:

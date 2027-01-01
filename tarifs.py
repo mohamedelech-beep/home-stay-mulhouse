@@ -1,7 +1,7 @@
-"""Lit les prix et les nuits minimum dans Smoobu et ecrit tarifs.json pour le site.
+"""Lit les prix, les nuits minimum et les nuits libres dans Smoobu et ecrit tarifs.json pour le site.
 
 Lecture seule : ce script ne modifie rien dans Smoobu. Le fichier produit est
-public et ne contient que des prix et des durees minimum, jamais de donnees de
+public et ne contient que des prix, des durees minimum et libre/occupe, jamais de donnees de
 voyageurs. Cle et secret : variables SMOOBU_API_KEY et SMOOBU_API_SECRET.
 """
 import base64, hashlib, hmac, json, os, sys, uuid
@@ -34,7 +34,7 @@ for ident in LOGEMENTS:
     jours = data.get(str(ident)) if isinstance(data, dict) else None
     if not jours:
         sys.exit(f"Aucun tarif recu pour le logement {ident}")
-    sortie[str(ident)] = {j: [v.get("price"), v.get("min_length_of_stay") or 1] for j, v in sorted(jours.items())}
+    sortie[str(ident)] = {j: [v.get("price"), v.get("min_length_of_stay") or 1, 1 if (v.get("available") or 0) > 0 else 0] for j, v in sorted(jours.items())}
 with open("tarifs.json", "w") as f:
-    json.dump({"maj": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "logements": sortie}, f, separators=(",", ":"))
+    json.dump({"maj": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "dispo": True, "logements": sortie}, f, separators=(",", ":"))
 print("OK :", {k: len(v) for k, v in sortie.items()})
