@@ -24,9 +24,17 @@ const TAXE = { taux: .05, plafond: 4, additionnelle: .1 };
 /* Annulation : tout est rendu jusqu'à 5 jours avant l'arrivée, ensuite la taxe de séjour seulement.
    Même valeur que SITE.annulation dans index.html. */
 const ANNULATION = 5;
+/* Options payantes, en centimes : mêmes prix que OPT dans index.html. Jamais soumises à la taxe de séjour. */
+const OPTIONS = {
+  tot: { prix: 2000, fr: 'Arrivée anticipée, dès 13 h', de: 'Frühere Anreise, ab 13 Uhr', en: 'Early check-in, from 1 pm', it: 'Arrivo anticipato, dalle 13', nl: 'Vroeg inchecken, vanaf 13 uur' },
+  tard: { prix: 2000, fr: "Départ tardif, jusqu'à 13 h", de: 'Spätere Abreise, bis 13 Uhr', en: 'Late check-out, until 1 pm', it: 'Partenza posticipata, fino alle 13', nl: 'Laat uitchecken, tot 13 uur' },
+  bag: { prix: 1000, fr: 'Dépôt de bagages', de: 'Gepäckaufbewahrung', en: 'Luggage storage', it: 'Deposito bagagli', nl: 'Bagageopslag' },
+  ani: { prix: 2000, fr: 'Animal', de: 'Haustier', en: 'Pet', it: 'Animale', nl: 'Huisdier' },
+};
 const LANGUES = ['fr', 'de', 'en', 'it', 'nl'];
 
 const reel = env => /^(sk|rk)_live_/.test(env.STRIPE_SECRET || '');
+const veille = k => new Date(Date.parse(k + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10);
 const jourSuivant = k => new Date(Date.parse(k + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
 const vraieDate = k => /^\d{4}-\d\d-\d\d$/.test(k) && !isNaN(Date.parse(k)) && new Date(k + 'T12:00:00Z').toISOString().slice(0, 10) === k;
 const jourParis = d => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(d);
@@ -55,22 +63,24 @@ async function smoobu(env, methode, chemin, params = [], corps) {
   return { statut: r.status, data: await r.json().catch(() => null) };
 }
 
-async function devis(env, id, x, y, p) {
-  const r = await smoobu(env, 'GET', '/api/rates', [['apartments[]', id], ['start_date', x], ['end_date', y]]);
+async function devis(env, id, x, y, p, options) {
+  const r = await smoobu(env, 'GET', '/api/rates', [['apartments[]', id], ['start_date', options.includes('tot') ? veille(x) : x], ['end_date', y]]);
   const jours = r.statut === 200 && r.data?.data?.[id];
   if (!jours) throw new Error('Smoobu, lecture des prix : ' + r.statut);
   const liste = nuits(x, y);
   if (liste.some(k => !(jours[k]?.available > 0))) throw new Refus('dates');
   const mini = jours[x].min_length_of_stay || 1;
   if (liste.length < mini) throw new Refus('mini', { mini });
+  /* Arrivée anticipée ou départ tardif : personne ne doit dormir là la veille, ni le soir du départ. */
+  if (options.includes('tot') && !(jours[veille(x)]?.available > 0) || options.includes('tard') && !(jours[y]?.available > 0)) throw new Refus('options');
   let heb = 0, taxe = 0;
   for (const k of liste) {
     const prix = Number(jours[k].price);
     if (!(prix > 0)) throw new Refus('dates');
     heb += prix; taxe += p * Math.min(TAXE.taux * prix / p, TAXE.plafond) * (1 + TAXE.additionnelle);
   }
-  const taxeC = Math.round(taxe * 100 + 1e-6), total = Math.round((heb + taxeC / 100) * 100);
-  return { total, taxe: taxeC, nuits: liste.length };
+  const taxeC = Math.round(taxe * 100 + 1e-6), sejour = Math.round((heb + taxeC / 100) * 100);
+  return { sejour, total: sejour + options.reduce((n, k) => n + OPTIONS[k].prix, 0), taxe: taxeC, nuits: liste.length };
 }
 
 /* ---------- Stripe ---------- */
@@ -101,17 +111,19 @@ async function reserver(env, d) {
   const id = String(d.id), a = Object.hasOwn(LOGEMENTS, id) && LOGEMENTS[id], x = String(d.x), y = String(d.y), p = Number(d.p);
   const c = { prenom: txt(d.prenom, 60), nom: txt(d.nom, 60), email: txt(d.email, 120), tel: txt(d.tel, 30), message: txt(d.message, 400), heure: txt(d.heure, 5) };
   if (!a || !vraieDate(x) || !vraieDate(y) || y <= x || x < aujourdhui() || !Number.isInteger(p) || p < 1 || p > a.pax || nuits(x, y).length > 90) throw new Refus('demande');
-  if (!c.prenom || !c.nom || !mail(c.email) || !/^\+[1-9]\d{7,14}$/.test(c.tel) || !/^(1[6-9]|2[0-3]):00$/.test(c.heure)) throw new Refus('coordonnees');
-  const v = await devis(env, id, x, y, p);
+  const options = Object.keys(OPTIONS).filter(k => Array.isArray(d.options) && d.options.includes(k));
+  if (!c.prenom || !c.nom || !mail(c.email) || !/^\+[1-9]\d{7,14}$/.test(c.tel) || !(options.includes('tot') ? /^1[3-5]:00$/ : /^(1[6-9]|2[0-3]):00$/).test(c.heure)) throw new Refus('coordonnees');
+  const v = await devis(env, id, x, y, p, options);
   if (v.total !== Number(d.vu)) throw new Refus('prix', { total: v.total });
   const langue = LANGUES.includes(d.langue) ? d.langue : 'en';
-  const meta = { id, x, y, p, total: v.total, taxe: v.taxe, langue, ...c };
+  const meta = { id, x, y, p, total: v.total, taxe: v.taxe, options: options.join(','), langue, ...c };
   const s = await stripe(env, 'POST', 'checkout/sessions', {
     mode: 'payment', ui_mode: 'embedded_page', integration_identifier: 'home_stay_site_kqzrvmtb', locale: langue, customer_email: c.email,
     /* Moyens de paiement choisis dans le tableau de bord Stripe ; seuls ceux qui savent autoriser puis débiter s'affichent. */
     expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
-    'line_items[0][quantity]': 1, 'line_items[0][price_data][currency]': 'eur', 'line_items[0][price_data][unit_amount]': v.total,
+    'line_items[0][quantity]': 1, 'line_items[0][price_data][currency]': 'eur', 'line_items[0][price_data][unit_amount]': v.sejour,
     'line_items[0][price_data][product_data][name]': `${a.nom}, ${jma(x, langue)} → ${jma(y, langue)}`,
+    ...Object.fromEntries(options.flatMap((k, i) => [['quantity', 1], ['price_data][currency', 'eur'], ['price_data][unit_amount', OPTIONS[k].prix], ['price_data][product_data][name', OPTIONS[k][langue]]].map(([c, w]) => [`line_items[${i + 1}][${c}]`, w]))),
     'payment_intent_data[capture_method]': 'manual', 'payment_intent_data[receipt_email]': c.email,
     'payment_intent_data[description]': `${a.nom}, ${jma(x, 'fr')} au ${jma(y, 'fr')}`,
     return_url: env.SITE + '?s={CHECKOUT_SESSION_ID}#merci',
@@ -136,7 +148,7 @@ async function creer(env, pi) {
     arrivalDate: m.x, departureDate: m.y, apartmentId: Number(m.id), channelId: Number(env.CANAL || 70),
     firstName: m.prenom, lastName: m.nom, email: m.email, phone: m.tel, adults: Number(m.p), children: 0, arrivalTime: m.heure,
     price: m.total / 100, priceStatus: 1, language: m.langue,
-    notice: `${m.message ? m.message + ' | ' : ''}Réservé sur le site. Dont taxe de séjour ${(m.taxe / 100).toFixed(2)} €. Paiement Stripe ${pi.id}`,
+    notice: `${m.message ? m.message + ' | ' : ''}Réservé sur le site. ${m.options ? 'OPTIONS PAYÉES : ' + m.options.split(',').map(k => OPTIONS[k].fr).join(' ; ') + '. ' : ''}Dont taxe de séjour ${(m.taxe / 100).toFixed(2)} €. Paiement Stripe ${pi.id}`,
   });
   if (r.statut < 300 && r.data?.id) return r.data.id;
   if (r.statut !== 400) throw new Error('Smoobu, création : ' + r.statut);
@@ -196,7 +208,7 @@ async function etat(env, s) {
   if (x.status === 'open') return { etat: 'ouvert' };
   if (!pi || pi.status === 'canceled') return { etat: 'refus' };
   const m = pi.metadata;
-  return { etat: pi.status === 'succeeded' ? 'ok' : 'attente', id: m.id, x: m.x, y: m.y, p: +m.p, total: +m.total, test: !reel(env) };
+  return { etat: pi.status === 'succeeded' ? 'ok' : 'attente', id: m.id, x: m.x, y: m.y, p: +m.p, total: +m.total, options: (m.options || '').split(',').filter(Boolean), test: !reel(env) };
 }
 
 export default {
