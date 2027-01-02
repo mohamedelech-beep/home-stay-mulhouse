@@ -12,9 +12,9 @@ routes = [
 # SMOOBU_API_KEY, SMOOBU_API_SECRET, STRIPE_SECRET, STRIPE_PUBLIC, STRIPE_WEBHOOK
 [vars]
 # "test" refuse toute cle Stripe reelle. "reel" le jour de l'ouverture seulement.
-MODE = "test"
-# Page de retour apres paiement. Pendant l'essai : essai.html. Ensuite : l'adresse du site.
-SITE = "https://homeandstay-mulhouse.fr/essai"
+MODE = "reel"
+# Page de retour apres paiement.
+SITE = "https://homeandstay-mulhouse.fr/"
 ORIGINES = "https://mohamedelech-beep.github.io,https://homeandstay-mulhouse.fr,https://www.homeandstay-mulhouse.fr"
 CANAL = "70"
 # Prix du site par rapport au prix de base Smoobu, en %. Meme valeur que SITE.ajust dans index.html.
