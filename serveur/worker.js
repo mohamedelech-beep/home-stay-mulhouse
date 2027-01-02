@@ -9,7 +9,7 @@
 
    Secrets à saisir dans Cloudflare, jamais ici : SMOOBU_API_KEY, SMOOBU_API_SECRET, STRIPE_SECRET, STRIPE_PUBLIC, STRIPE_WEBHOOK.
    STRIPE_SECRET : clé limitée (rk_…), droits d'écriture sur Checkout Sessions, PaymentIntents et Charges/Refunds seulement.
-   Réglages publics (wrangler.toml) : MODE, SITE, ORIGINES, CANAL.
+   Réglages publics (wrangler.toml) : MODE, SITE, ORIGINES, CANAL, AJUSTEMENT (prix du site en % du prix de base Smoobu, arrondi à l'euro).
 
    Mode test : avec une clé Stripe de test, RIEN n'est écrit dans Smoobu. L'écriture ne s'active
    qu'avec une clé Stripe réelle, pour ne jamais débiter sans réserver, ni bloquer des dates pour un test. */
@@ -78,7 +78,7 @@ async function devis(env, id, x, y, p, options, nr) {
   if (options.includes('tot') && !(jours[veille(x)]?.available > 0) || options.includes('tard') && !(jours[y]?.available > 0)) throw new Refus('options');
   let heb = 0, taxe = 0;
   for (const k of liste) {
-    const plein = Number(jours[k].price), prix = nr ? Math.round(plein * (1 - REMISE) * 100) / 100 : plein;
+    const plein = Math.round(Number(jours[k].price) * (1 + Number(env.AJUSTEMENT || 0) / 100) * (env.AJUSTEMENT ? 1 : 100)) / (env.AJUSTEMENT ? 1 : 100), prix = nr ? Math.round(plein * (1 - REMISE) * 100) / 100 : plein;
     if (!(prix > 0)) throw new Refus('dates');
     heb += prix; taxe += p * Math.min(TAXE.taux * prix / p, TAXE.plafond) * (1 + TAXE.additionnelle);
   }

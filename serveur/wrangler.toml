@@ -17,6 +17,8 @@ MODE = "test"
 SITE = "https://homeandstay-mulhouse.fr/essai"
 ORIGINES = "https://mohamedelech-beep.github.io,https://homeandstay-mulhouse.fr,https://www.homeandstay-mulhouse.fr"
 CANAL = "70"
+# Prix du site par rapport au prix de base Smoobu, en %. Meme valeur que SITE.ajust dans index.html.
+AJUSTEMENT = "-5"
 
 # Le site lui-meme, servi par le meme compte (voir .assetsignore pour ce qui reste prive).
 [assets]
