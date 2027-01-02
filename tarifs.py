@@ -10,7 +10,7 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 URL = os.environ.get("SMOOBU_URL", "https://login.smoobu.com")
-LOGEMENTS = [3588352, 3246087, 2646818, 2178751]
+LOGEMENTS = [3588352, 3246087, 2646818]
 
 
 def lire(chemin, params):

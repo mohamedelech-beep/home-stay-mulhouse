@@ -18,7 +18,6 @@ const LOGEMENTS = {
   3588352: { nom: 'Spacieux & Moderne', pax: 4 },
   3246087: { nom: 'Standing & Confort', pax: 4 },
   2646818: { nom: "L'Élégant", pax: 4 },
-  2178751: { nom: 'Les Fabriques', pax: 4 },
 };
 /* Mêmes valeurs que SITE.taxe dans index.html */
 const TAXE = { taux: .05, plafond: 4, additionnelle: .1 };
